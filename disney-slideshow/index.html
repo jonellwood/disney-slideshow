@@ -4,157 +4,46 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>✨ Our Disney Trip ✨</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-
-<!-- ──────────────────────────────────────────────
-     CONFIG SCREEN  (shown on first visit)
-────────────────────────────────────────────── -->
-<div id="config-screen" class="screen active">
-    <header class="site-header">
+<div id="loading-screen" class="screen active status-screen">
+    <div class="status-card">
         <div class="castle-icon">🏰</div>
         <h1>Our Disney Trip</h1>
-        <p class="subtitle">Connect Cloudinary so everyone shares the same album</p>
-    </header>
-
-    <main class="upload-main">
-        <div class="config-card">
-            <h2 class="config-title">One-time setup</h2>
-            <p class="config-intro">
-                Photos are stored on Cloudinary's free CDN — upload once, and anyone
-                who opens this page sees the full album automatically.
-            </p>
-
-            <ol class="setup-steps">
-                <li>Create a free account at <a href="https://cloudinary.com" target="_blank" rel="noopener noreferrer">cloudinary.com</a></li>
-                <li>Go to <strong>Settings → Upload</strong> → <strong>Add upload preset</strong>, set Signing Mode to <strong>Unsigned</strong>, save. Copy the preset name.</li>
-                <li>Go to <strong>Settings → Security</strong>, find <em>Restricted media types</em>, and <strong>uncheck "Resource list"</strong>. Save.</li>
-                <li>Paste your details below and click Save.</li>
-            </ol>
-
-            <form id="config-form" class="config-form" novalidate>
-                <label for="inp-cloud-name">Cloud Name <span class="req">*</span></label>
-                <input id="inp-cloud-name" type="text" placeholder="e.g. my-cloud-abc123" autocomplete="off" spellcheck="false" />
-
-                <label for="inp-upload-preset">Upload Preset <span class="req">*</span></label>
-                <input id="inp-upload-preset" type="text" placeholder="e.g. disney_unsigned" autocomplete="off" spellcheck="false" />
-
-                <label for="inp-tag">Album tag <span class="req-note">(optional — default: disney-trip)</span></label>
-                <input id="inp-tag" type="text" placeholder="disney-trip" autocomplete="off" spellcheck="false" />
-
-                <p id="config-error" class="config-error hidden"></p>
-
-                <button type="submit" class="btn btn-primary">Save &amp; Continue →</button>
-            </form>
-        </div>
-    </main>
+        <p id="status-message" class="subtitle">Loading magical memories…</p>
+        <button id="btn-retry" class="btn btn-primary hidden">Try again</button>
+    </div>
 </div>
 
-<!-- ──────────────────────────────────────────────
-     UPLOAD SCREEN
-────────────────────────────────────────────── -->
-<div id="upload-screen" class="screen">
-    <header class="site-header">
-        <button id="btn-settings" class="settings-btn" title="Cloudinary settings" aria-label="Cloudinary settings">⚙️</button>
-        <div class="castle-icon">🏰</div>
-        <h1>Our Disney Trip</h1>
-        <p id="album-subtitle" class="subtitle">Upload your magical memories</p>
-    </header>
-
-    <main class="upload-main">
-        <!-- Drop zone -->
-        <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Drop photos here or click to browse">
-            <div class="drop-zone-inner">
-                <span class="drop-icon">📸</span>
-                <p class="drop-title">Drop your photos here</p>
-                <p class="drop-sub">or click to browse</p>
-                <p class="drop-note">Supports JPG, PNG, GIF, WebP · Uploads directly to Cloudinary</p>
-            </div>
-            <input id="file-input" type="file" accept="image/*" multiple hidden />
-        </div>
-
-        <!-- Progress bar (shown during add) -->
-        <div id="add-progress" class="add-progress hidden">
-            <div class="add-progress-bar">
-                <div id="add-progress-fill" class="add-progress-fill"></div>
-            </div>
-            <p id="add-progress-label" class="add-progress-label">Loading photos…</p>
-        </div>
-
-        <!-- Saved photos summary -->
-        <div id="library-summary" class="library-summary hidden">
-            <div class="summary-row">
-                <span id="photo-count-label" class="photo-count-label">0 photos ready</span>
-                <div class="summary-actions">
-                    <button id="btn-reload" class="btn btn-ghost btn-sm" title="Reload from Cloudinary">
-                        🔄 Reload
-                    </button>
-                    <button id="btn-start" class="btn btn-primary">
-                        ▶ Start slideshow
-                    </button>
-                </div>
-            </div>
-
-            <!-- Thumbnail strip -->
-            <div id="thumb-strip" class="thumb-strip"></div>
-        </div>
-    </main>
-</div>
-
-<!-- ──────────────────────────────────────────────
-     SLIDESHOW SCREEN
-────────────────────────────────────────────── -->
 <div id="slideshow-screen" class="screen">
-
-    <!-- Top bar -->
     <div id="ss-topbar" class="ss-topbar">
-        <button id="btn-back" class="ss-icon-btn" title="Back to library" aria-label="Back to library">←</button>
+        <span class="ss-topbar-spacer" aria-hidden="true"></span>
         <span id="ss-counter" class="ss-counter">1 / 1</span>
         <button id="btn-fullscreen" class="ss-icon-btn" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
     </div>
-
-    <!-- Image stage -->
-    <div id="ss-stage" class="ss-stage" role="img" aria-label="Slideshow photo">
-        <img id="ss-img" class="ss-img" src="" alt="Slideshow photo" />
-        <div id="ss-spinner" class="ss-spinner hidden">⌛</div>
-    </div>
-
-    <!-- Bottom controls -->
+    <div id="ss-stage" class="ss-stage" role="img" aria-label="Disney trip slideshow"></div>
+    <div id="ss-spinner" class="ss-spinner hidden">⌛</div>
     <div id="ss-controls" class="ss-controls">
         <button id="btn-prev" class="ss-nav-btn" aria-label="Previous photo">&#8249;</button>
-
         <div class="ss-center-controls">
-            <button id="btn-play" class="ss-play-btn" aria-label="Play / pause">⏸</button>
+            <button id="btn-play" class="ss-play-btn" aria-label="Play or pause">⏸</button>
             <label class="ss-speed-label" for="speed-select">Speed</label>
             <select id="speed-select" class="ss-speed-select" aria-label="Slide interval">
-                <option value="2000">2 s</option>
-                <option value="4000" selected>4 s</option>
-                <option value="6000">6 s</option>
-                <option value="10000">10 s</option>
+                <option value="2000">2 s</option><option value="4000" selected>4 s</option>
+                <option value="6000">6 s</option><option value="10000">10 s</option>
             </select>
             <label class="ss-transition-label" for="transition-select">Effect</label>
             <select id="transition-select" class="ss-speed-select" aria-label="Transition effect">
-                <option value="fade" selected>Fade</option>
-                <option value="slide">Slide</option>
-                <option value="zoom">Zoom</option>
+                <option value="fade" selected>Fade</option><option value="slide">Slide</option><option value="zoom">Zoom</option>
             </select>
         </div>
-
         <button id="btn-next" class="ss-nav-btn" aria-label="Next photo">&#8250;</button>
     </div>
-
-    <!-- Progress bar across bottom -->
-    <div id="ss-progress-track" class="ss-progress-track">
-        <div id="ss-progress-fill" class="ss-progress-fill"></div>
-    </div>
+    <div class="ss-progress-track"><div id="ss-progress-fill" class="ss-progress-fill"></div></div>
 </div>
-
-<!-- ──────────────────────────────────────────────
-     TOAST
-────────────────────────────────────────────── -->
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-<script src="app.js"></script>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

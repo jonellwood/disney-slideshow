@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Disney Trip · Add Photos</title>
+    <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<div id="admin-screen" class="screen active">
+    <header class="site-header">
+        <a class="view-slideshow-link" href="/">View slideshow →</a>
+        <div class="castle-icon">🏰</div>
+        <h1>Add Disney Photos</h1>
+        <p class="subtitle">Upload magical memories for everyone to enjoy</p>
+    </header>
+    <main class="upload-main">
+        <div id="config-warning" class="config-error hidden"></div>
+        <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Drop photos here or click to browse">
+            <div class="drop-zone-inner">
+                <span class="drop-icon">📸</span>
+                <p class="drop-title">Drop your photos here</p>
+                <p class="drop-sub">or click to browse</p>
+                <p class="drop-note">Supports JPG, PNG, GIF, and WebP</p>
+            </div>
+            <input id="file-input" type="file" accept="image/*" multiple hidden />
+        </div>
+        <div id="add-progress" class="add-progress hidden">
+            <div class="add-progress-bar"><div id="add-progress-fill" class="add-progress-fill"></div></div>
+            <p id="add-progress-label" class="add-progress-label">Uploading photos…</p>
+        </div>
+        <div id="library-summary" class="library-summary">
+            <div class="summary-row">
+                <span id="photo-count-label" class="photo-count-label">Loading album…</span>
+                <button id="btn-reload" class="btn btn-ghost btn-sm">🔄 Reload</button>
+            </div>
+            <div id="thumb-strip" class="thumb-strip"></div>
+        </div>
+    </main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/config.js"></script>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

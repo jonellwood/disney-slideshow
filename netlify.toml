@@ -1,10 +1,10 @@
 [build]
+  command = "node disney-slideshow/build-config.js"
   publish = "disney-slideshow"
 
 [[headers]]
   for = "/*"
   [headers.values]
-    # Allow large photo uploads / storage
     Permissions-Policy = "fullscreen=*"
     X-Frame-Options = "SAMEORIGIN"
     X-Content-Type-Options = "nosniff"

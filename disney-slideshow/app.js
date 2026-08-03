@@ -1,534 +1,157 @@
-/**
- * Disney Trip Slideshow — app.js
- *
- * Photo storage: Cloudinary (shared across all devices / visitors)
- * No backend required — uses unsigned upload presets + tag-based listing.
- *
- * Cloudinary setup required (one-time):
- *  1. Create unsigned upload preset  (Settings → Upload → Add upload preset)
- *  2. Enable resource listing         (Settings → Security → uncheck "Resource list")
- */
-
 'use strict';
 
-// ─────────────────────────────────────────────────────────
-// Config  (stored in localStorage)
-// ─────────────────────────────────────────────────────────
+const cfg = window.APP_CONFIG || {};
+const loadingScreen = document.getElementById('loading-screen');
+const slideshowScreen = document.getElementById('slideshow-screen');
+const statusMessage = document.getElementById('status-message');
+const btnRetry = document.getElementById('btn-retry');
+const ssCounter = document.getElementById('ss-counter');
+const ssSpinner = document.getElementById('ss-spinner');
+const ssProgressFill = document.getElementById('ss-progress-fill');
+const btnFullscreen = document.getElementById('btn-fullscreen');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+const btnPlay = document.getElementById('btn-play');
+const speedSelect = document.getElementById('speed-select');
+const transitionSelect = document.getElementById('transition-select');
+const toastEl = document.getElementById('toast');
 
-const CONFIG_KEY = 'disney_cloudinary_config';
+let photos = [];
+let currentIndex = 0;
+let isPlaying = true;
+let autoTimer;
+let controlsTimer;
+let toastTimer;
+let animating = false;
+const preloadCache = {};
 
-function loadConfig() {
-    try {
-        return JSON.parse(localStorage.getItem(CONFIG_KEY)) || null;
-    } catch (_) {
-        return null;
-    }
+function cloudUrl(publicId, transforms = 'q_auto,f_auto') {
+    return `https://res.cloudinary.com/${encodeURIComponent(cfg.cloudName)}/image/upload/${transforms}/${publicId}`;
 }
 
-function saveConfig(cfg) {
-    localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
+async function fetchPhotos() {
+    const url = `https://res.cloudinary.com/${encodeURIComponent(cfg.cloudName)}/image/list/${encodeURIComponent(cfg.albumTag)}.json`;
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Could not load the album (HTTP ${response.status}).`);
+    const data = await response.json();
+    return (data.resources || [])
+        .sort((a, b) => (a.version || 0) - (b.version || 0))
+        .map(resource => ({ id: resource.public_id, name: resource.context?.custom?.filename || 'Disney trip photo', url: cloudUrl(resource.public_id) }));
 }
 
-function cloudUrl(cloudName, publicId, transforms = 'q_auto,f_auto') {
-    return `https://res.cloudinary.com/${cloudName}/image/upload/${transforms}/${publicId}`;
-}
-
-function thumbUrl(cloudName, publicId) {
-    return cloudUrl(cloudName, publicId, 'w_200,h_200,c_fill,q_auto,f_auto');
-}
-
-// ─────────────────────────────────────────────────────────
-// Toast
-// ─────────────────────────────────────────────────────────
-
-const toastEl    = document.getElementById('toast');
-let   toastTimer = null;
-
-function showToast(msg, duration = 3500) {
-    toastEl.textContent = msg;
+function showToast(message) {
+    toastEl.textContent = message;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3500);
 }
 
-// ─────────────────────────────────────────────────────────
-// Config screen
-// ─────────────────────────────────────────────────────────
-
-const configScreen      = document.getElementById('config-screen');
-const uploadScreen      = document.getElementById('upload-screen');
-const slideshowScreen   = document.getElementById('slideshow-screen');
-const configForm        = document.getElementById('config-form');
-const inpCloudName      = document.getElementById('inp-cloud-name');
-const inpUploadPreset   = document.getElementById('inp-upload-preset');
-const inpTag            = document.getElementById('inp-tag');
-const configError       = document.getElementById('config-error');
-const btnSettings       = document.getElementById('btn-settings');
-const albumSubtitle     = document.getElementById('album-subtitle');
-
-function showConfigError(msg) {
-    configError.textContent = msg;
-    configError.classList.remove('hidden');
-}
-
-function hideConfigError() {
-    configError.classList.add('hidden');
-}
-
-function openConfigScreen() {
-    const cfg = loadConfig();
-    if (cfg) {
-        inpCloudName.value    = cfg.cloudName    || '';
-        inpUploadPreset.value = cfg.uploadPreset || '';
-        inpTag.value          = cfg.albumTag !== 'disney-trip' ? cfg.albumTag : '';
-    }
-    configScreen.classList.add('active');
-    uploadScreen.classList.remove('active');
-}
-
-function openUploadScreen(cfg) {
-    configScreen.classList.remove('active');
-    uploadScreen.classList.add('active');
-    albumSubtitle.textContent = `Album: ${cfg.albumTag}  ·  ☁ ${cfg.cloudName}`;
-}
-
-configForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    hideConfigError();
-
-    const cloudName    = inpCloudName.value.trim();
-    const uploadPreset = inpUploadPreset.value.trim();
-    const albumTag     = inpTag.value.trim() || 'disney-trip';
-
-    if (!cloudName)    { showConfigError('Cloud Name is required.'); return; }
-    if (!uploadPreset) { showConfigError('Upload Preset is required.'); return; }
-
-    const cfg = { cloudName, uploadPreset, albumTag };
-    saveConfig(cfg);
-    openUploadScreen(cfg);
-    await refreshLibrary();
-});
-
-btnSettings.addEventListener('click', openConfigScreen);
-
-// ─────────────────────────────────────────────────────────
-// Cloudinary API
-// ─────────────────────────────────────────────────────────
-
-async function uploadToCloudinary(file, cfg) {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('upload_preset', cfg.uploadPreset);
-    formData.append('tags', cfg.albumTag);
-    formData.append('context', `filename=${encodeURIComponent(file.name)}`);
-
-    const res = await fetch(
-        `https://api.cloudinary.com/v1_1/${encodeURIComponent(cfg.cloudName)}/image/upload`,
-        { method: 'POST', body: formData }
-    );
-
-    if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error?.message || `HTTP ${res.status}`);
-    }
-    return res.json();
-}
-
-async function fetchLibraryFromCloudinary(cfg) {
-    const url = `https://res.cloudinary.com/${encodeURIComponent(cfg.cloudName)}/image/list/${encodeURIComponent(cfg.albumTag)}.json`;
-    const res = await fetch(url);
-
-    if (res.status === 401 || res.status === 403) {
-        throw new Error(
-            'Resource list is restricted. In Cloudinary go to Settings → Security → ' +
-            'Restricted media types and uncheck "Resource list", then save.'
-        );
-    }
-    if (!res.ok) {
-        throw new Error(`Could not load library (HTTP ${res.status}).`);
-    }
-
-    const data = await res.json();
-    const resources = data.resources || [];
-
-    // Sort oldest-first so slideshow plays in upload order
-    resources.sort((a, b) => (a.version || 0) - (b.version || 0));
-
-    return resources.map((r) => ({
-        id:       r.public_id,
-        name:     r.context?.custom?.filename || r.public_id.split('/').pop(),
-        url:      cloudUrl(cfg.cloudName, r.public_id),
-        thumbUrl: thumbUrl(cfg.cloudName, r.public_id),
-    }));
-}
-
-// ─────────────────────────────────────────────────────────
-// Upload / Library screen
-// ─────────────────────────────────────────────────────────
-
-const dropZone         = document.getElementById('drop-zone');
-const fileInput        = document.getElementById('file-input');
-const addProgress      = document.getElementById('add-progress');
-const addProgressFill  = document.getElementById('add-progress-fill');
-const addProgressLabel = document.getElementById('add-progress-label');
-const librarySummary   = document.getElementById('library-summary');
-const photoCountLabel  = document.getElementById('photo-count-label');
-const thumbStrip       = document.getElementById('thumb-strip');
-const btnReload        = document.getElementById('btn-reload');
-const btnStart         = document.getElementById('btn-start');
-
-let allPhotos = [];
-
-async function refreshLibrary() {
-    const cfg = loadConfig();
-    if (!cfg) return;
-
-    photoCountLabel.textContent = 'Loading album…';
-    librarySummary.classList.remove('hidden');
-    btnStart.disabled = true;
-
-    try {
-        allPhotos = await fetchLibraryFromCloudinary(cfg);
-    } catch (err) {
-        console.error('Library load error:', err);
-        showToast(`⚠️ ${err.message}`, 7000);
-        librarySummary.classList.add('hidden');
-        return;
-    }
-
-    const count = allPhotos.length;
-    if (count === 0) {
-        librarySummary.classList.add('hidden');
-    } else {
-        librarySummary.classList.remove('hidden');
-        photoCountLabel.textContent = `${count} photo${count !== 1 ? 's' : ''} in album`;
-        renderThumbs();
-        btnStart.disabled = false;
-    }
-}
-
-function renderThumbs() {
-    thumbStrip.innerHTML = '';
-    allPhotos.forEach((photo, idx) => {
-        const item = document.createElement('div');
-        item.className = 'thumb-item';
-        item.title     = photo.name;
-
-        const img   = document.createElement('img');
-        img.src     = photo.thumbUrl;
-        img.alt     = photo.name;
-        img.loading = 'lazy';
-
-        item.appendChild(img);
-
-        // Click thumbnail → jump to that slide
-        item.addEventListener('click', () => openSlideshow(idx));
-
-        thumbStrip.appendChild(item);
-    });
-}
-
-// Upload files to Cloudinary with concurrency limit
-async function handleFiles(files) {
-    const cfg = loadConfig();
-    if (!cfg) { showToast('Please configure Cloudinary first.'); openConfigScreen(); return; }
-
-    const imageFiles = [...files].filter(f => f.type.startsWith('image/'));
-    if (imageFiles.length === 0) {
-        showToast('No image files found — please select JPG, PNG, GIF, or WebP files.');
-        return;
-    }
-
-    addProgress.classList.remove('hidden');
-    addProgressFill.style.width  = '0%';
-    addProgressLabel.textContent = `Uploading 0 / ${imageFiles.length}…`;
-
-    const total       = imageFiles.length;
-    let   done        = 0;
-    let   failed      = 0;
-    const CONCURRENCY = 3;
-
-    // Process in chunks of CONCURRENCY
-    for (let i = 0; i < imageFiles.length; i += CONCURRENCY) {
-        const chunk = imageFiles.slice(i, i + CONCURRENCY);
-        await Promise.all(chunk.map(async (file) => {
-            try {
-                await uploadToCloudinary(file, cfg);
-            } catch (err) {
-                console.error(`Failed to upload ${file.name}:`, err);
-                failed++;
-            }
-            done++;
-            const pct = Math.round((done / total) * 100);
-            addProgressFill.style.width  = `${pct}%`;
-            addProgressLabel.textContent = `Uploading ${done} / ${total}…`;
-        }));
-    }
-
-    setTimeout(() => addProgress.classList.add('hidden'), 600);
-
-    if (failed === 0) {
-        showToast(`✨ ${imageFiles.length} photo${imageFiles.length !== 1 ? 's' : ''} uploaded!`);
-    } else {
-        showToast(`⚠️ ${done - failed} uploaded, ${failed} failed. Check console for details.`);
-    }
-
-    // Reload library from Cloudinary to show newly uploaded photos
-    await refreshLibrary();
-}
-
-// Drop zone events
-dropZone.addEventListener('click', () => fileInput.click());
-dropZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
-fileInput.addEventListener('change', () => { handleFiles(fileInput.files); fileInput.value = ''; });
-
-dropZone.addEventListener('dragover',  (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
-dropZone.addEventListener('dragleave', ()  => dropZone.classList.remove('drag-over'));
-dropZone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dropZone.classList.remove('drag-over');
-    handleFiles(e.dataTransfer.files);
-});
-
-btnReload.addEventListener('click', async () => {
-    btnReload.disabled = true;
-    await refreshLibrary();
-    btnReload.disabled = false;
-    showToast('Album refreshed');
-});
-
-btnStart.addEventListener('click', () => openSlideshow(0));
-
-// ─────────────────────────────────────────────────────────
-// Slideshow
-// ─────────────────────────────────────────────────────────
-
-const ssCounter        = document.getElementById('ss-counter');
-const ssSpinner        = document.getElementById('ss-spinner');
-const ssProgressFill   = document.getElementById('ss-progress-fill');
-const btnBack          = document.getElementById('btn-back');
-const btnFullscreen    = document.getElementById('btn-fullscreen');
-const btnPrev          = document.getElementById('btn-prev');
-const btnNext          = document.getElementById('btn-next');
-const btnPlay          = document.getElementById('btn-play');
-const speedSelect      = document.getElementById('speed-select');
-const transitionSelect = document.getElementById('transition-select');
-
-let currentIndex  = 0;
-let isPlaying     = true;
-let autoTimer     = null;
-let controlsTimer = null;
-let animating     = false;
-let preloadCache  = {};
-
-function openSlideshow(startIndex = 0) {
-    currentIndex = startIndex;
-    isPlaying    = true;
-    btnPlay.textContent = '⏸';
-    uploadScreen.classList.remove('active');
-    slideshowScreen.classList.add('active');
-    displayInitial(currentIndex);
-    scheduleAuto();
-    showControls();
-}
-
-function closeSlideshow() {
-    stopAuto();
-    uploadScreen.classList.add('active');
+function showError(message) {
+    loadingScreen.classList.add('active');
     slideshowScreen.classList.remove('active');
-    // Clear stage to avoid stale images
-    const stage = document.getElementById('ss-stage');
-    stage.querySelectorAll('img.ss-img').forEach(el => el.remove());
-    const blank = document.createElement('img');
-    blank.id        = 'ss-img';
-    blank.className = 'ss-img';
-    blank.alt       = 'Slideshow photo';
-    stage.prepend(blank);
+    statusMessage.textContent = message;
+    btnRetry.classList.remove('hidden');
 }
 
 function displayInitial(index) {
-    const photo = allPhotos[index];
+    const photo = photos[index];
     if (!photo) return;
     const stage = document.getElementById('ss-stage');
-    stage.querySelectorAll('img.ss-img').forEach(el => el.remove());
-    const img       = document.createElement('img');
-    img.id          = 'ss-img';
-    img.className   = 'ss-img';
-    img.alt         = photo.name;
-    img.src         = photo.url;
-    stage.prepend(img);
-    ssCounter.textContent = `${index + 1} / ${allPhotos.length}`;
+    stage.replaceChildren();
+    const img = document.createElement('img');
+    img.id = 'ss-img'; img.className = 'ss-img'; img.alt = photo.name; img.src = photo.url;
+    stage.appendChild(img);
+    ssCounter.textContent = `${index + 1} / ${photos.length}`;
     preloadAdjacent(index);
 }
 
 function transitionTo(newIndex) {
-    if (!allPhotos.length) return;
-    if (animating) return;
+    if (!photos.length || animating) return;
     animating = true;
-
-    const effect     = transitionSelect.value;
-    const DURATION   = 650;
-    const stage      = document.getElementById('ss-stage');
+    const effect = transitionSelect.value;
+    const stage = document.getElementById('ss-stage');
     const currentImg = document.getElementById('ss-img');
-    const photo      = allPhotos[newIndex];
-
-    ssCounter.textContent = `${newIndex + 1} / ${allPhotos.length}`;
-
-    const newImg     = document.createElement('img');
-    newImg.alt       = photo.name;
+    const newImg = document.createElement('img');
+    newImg.alt = photos[newIndex].name;
     newImg.className = `ss-img anim-enter-${effect}`;
-    newImg.id        = 'ss-img-next';
+    newImg.id = 'ss-img-next';
+    ssCounter.textContent = `${newIndex + 1} / ${photos.length}`;
     stage.appendChild(newImg);
-
     ssSpinner.classList.remove('hidden');
     newImg.onload = () => ssSpinner.classList.add('hidden');
-    newImg.src    = photo.url;
-
+    newImg.src = photos[newIndex].url;
     if (currentImg) currentImg.classList.add(`anim-leave-${effect}`);
-
     requestAnimationFrame(() => requestAnimationFrame(() => {
         newImg.classList.remove(`anim-enter-${effect}`);
         newImg.classList.add(`anim-active-${effect}`);
     }));
-
     setTimeout(() => {
-        if (currentImg) currentImg.remove();
-        newImg.id        = 'ss-img';
-        newImg.className = 'ss-img';
-        currentIndex     = newIndex;
-        animating        = false;
-        ssSpinner.classList.add('hidden');
-        preloadAdjacent(newIndex);
-    }, DURATION);
+        currentImg?.remove();
+        newImg.id = 'ss-img'; newImg.className = 'ss-img'; currentIndex = newIndex;
+        animating = false; ssSpinner.classList.add('hidden'); preloadAdjacent(newIndex);
+    }, 650);
 }
 
 function preloadAdjacent(index) {
-    [-1, 1, 2].forEach((offset) => {
-        const i = index + offset;
-        if (i < 0 || i >= allPhotos.length) return;
-        const p = allPhotos[i];
-        if (preloadCache[p.id]) return;
-        const img = new Image();
-        img.src = p.url;
-        preloadCache[p.id] = img;
+    [-1, 1, 2].forEach(offset => {
+        const photo = photos[index + offset];
+        if (!photo || preloadCache[photo.id]) return;
+        const img = new Image(); img.src = photo.url; preloadCache[photo.id] = img;
     });
-}
-
-function goNext() {
-    const next = (currentIndex + 1) % allPhotos.length;
-    transitionTo(next);
-    if (isPlaying) scheduleAuto();
-}
-
-function goPrev() {
-    const prev = (currentIndex - 1 + allPhotos.length) % allPhotos.length;
-    transitionTo(prev);
-    if (isPlaying) scheduleAuto();
-}
-
-function scheduleAuto() {
-    stopAuto();
-    if (!isPlaying) return;
-    const interval = parseInt(speedSelect.value, 10);
-
-    ssProgressFill.style.transition = 'none';
-    ssProgressFill.style.width      = '0%';
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-        ssProgressFill.style.transition = `width ${interval}ms linear`;
-        ssProgressFill.style.width      = '100%';
-    }));
-
-    autoTimer = setTimeout(() => { goNext(); }, interval);
 }
 
 function stopAuto() {
     clearTimeout(autoTimer);
-    ssProgressFill.style.transition = 'none';
-    ssProgressFill.style.width      = '0%';
+    ssProgressFill.style.transition = 'none'; ssProgressFill.style.width = '0%';
 }
 
-function togglePlay() {
-    isPlaying = !isPlaying;
-    btnPlay.textContent = isPlaying ? '⏸' : '▶';
-    if (isPlaying) { scheduleAuto(); } else { stopAuto(); }
+function scheduleAuto() {
+    stopAuto();
+    if (!isPlaying || photos.length < 2) return;
+    const interval = Number(speedSelect.value);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        ssProgressFill.style.transition = `width ${interval}ms linear`;
+        ssProgressFill.style.width = '100%';
+    }));
+    autoTimer = setTimeout(goNext, interval);
 }
 
-function showControls() {
-    slideshowScreen.classList.add('controls-visible');
-    clearTimeout(controlsTimer);
-    controlsTimer = setTimeout(() => slideshowScreen.classList.remove('controls-visible'), 3000);
+function goNext() { transitionTo((currentIndex + 1) % photos.length); if (isPlaying) scheduleAuto(); }
+function goPrev() { transitionTo((currentIndex - 1 + photos.length) % photos.length); if (isPlaying) scheduleAuto(); }
+function togglePlay() { isPlaying = !isPlaying; btnPlay.textContent = isPlaying ? '⏸' : '▶'; isPlaying ? scheduleAuto() : stopAuto(); }
+function showControls() { slideshowScreen.classList.add('controls-visible'); clearTimeout(controlsTimer); controlsTimer = setTimeout(() => slideshowScreen.classList.remove('controls-visible'), 3000); }
+
+async function init() {
+    btnRetry.classList.add('hidden');
+    statusMessage.textContent = 'Loading magical memories…';
+    if (!cfg.cloudName || !cfg.albumTag) return showError('The slideshow has not been configured yet.');
+    try { photos = await fetchPhotos(); } catch (error) { console.error(error); return showError('We could not load the photos. Please try again.'); }
+    if (!photos.length) return showError('No photos have been added yet. Check back soon!');
+    loadingScreen.classList.remove('active'); slideshowScreen.classList.add('active');
+    displayInitial(0); scheduleAuto(); showControls();
 }
 
-// ── Button wiring ────────────────────────────────────────
-
-btnBack.addEventListener('click', closeSlideshow);
+btnRetry.addEventListener('click', init);
 btnPrev.addEventListener('click', () => { goPrev(); showControls(); });
 btnNext.addEventListener('click', () => { goNext(); showControls(); });
 btnPlay.addEventListener('click', () => { togglePlay(); showControls(); });
 speedSelect.addEventListener('change', () => { if (isPlaying) scheduleAuto(); });
-
-btnFullscreen.addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-        slideshowScreen.requestFullscreen().catch(() => showToast('Fullscreen not available'));
-    } else {
-        document.exitFullscreen();
-    }
+btnFullscreen.addEventListener('click', async () => {
+    try { document.fullscreenElement ? await document.exitFullscreen() : await slideshowScreen.requestFullscreen(); }
+    catch (_) { showToast('Fullscreen is not available'); }
 });
-document.addEventListener('fullscreenchange', () => {
-    btnFullscreen.textContent = document.fullscreenElement ? '✕' : '⛶';
-});
-
-document.addEventListener('keydown', (e) => {
+document.addEventListener('fullscreenchange', () => { btnFullscreen.textContent = document.fullscreenElement ? '✕' : '⛶'; });
+document.addEventListener('keydown', event => {
     if (!slideshowScreen.classList.contains('active')) return;
     showControls();
-    switch (e.key) {
-        case 'ArrowRight':
-        case 'ArrowDown':
-            goNext(); break;
-        case 'ArrowLeft':
-        case 'ArrowUp':
-            goPrev(); break;
-        case ' ':
-            e.preventDefault();
-            togglePlay(); break;
-        case 'Escape':
-            if (!document.fullscreenElement) closeSlideshow(); break;
-        case 'f':
-        case 'F':
-            btnFullscreen.click(); break;
-    }
+    if (['ArrowRight', 'ArrowDown'].includes(event.key)) goNext();
+    if (['ArrowLeft', 'ArrowUp'].includes(event.key)) goPrev();
+    if (event.key === ' ') { event.preventDefault(); togglePlay(); }
+    if (event.key.toLowerCase() === 'f') btnFullscreen.click();
 });
-
 let touchStartX = 0;
-slideshowScreen.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; }, { passive: true });
-slideshowScreen.addEventListener('touchend', (e) => {
-    const dx = e.changedTouches[0].clientX - touchStartX;
-    if (Math.abs(dx) > 50) {
-        if (dx < 0) goNext(); else goPrev();
-        showControls();
-    }
-}, { passive: true });
-
+slideshowScreen.addEventListener('touchstart', event => { touchStartX = event.touches[0].clientX; }, { passive: true });
+slideshowScreen.addEventListener('touchend', event => { const dx = event.changedTouches[0].clientX - touchStartX; if (Math.abs(dx) > 50) dx < 0 ? goNext() : goPrev(); showControls(); }, { passive: true });
 slideshowScreen.addEventListener('mousemove', showControls);
-slideshowScreen.addEventListener('click', (e) => {
-    if (e.target.closest('button') || e.target.closest('select')) return;
-    if (e.target.classList.contains('ss-img') || e.target.id === 'ss-stage') {
-        togglePlay();
-    }
-    showControls();
-});
-
-// ─────────────────────────────────────────────────────────
-// Init
-// ─────────────────────────────────────────────────────────
-
-(async function init() {
-    const cfg = loadConfig();
-    if (!cfg) {
-        // First visit — show config screen
-        configScreen.classList.add('active');
-    } else {
-        openUploadScreen(cfg);
-        await refreshLibrary();
-    }
-})();
+slideshowScreen.addEventListener('click', event => { if (!event.target.closest('button, select')) { togglePlay(); showControls(); } });
+init();
