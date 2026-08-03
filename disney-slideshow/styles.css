@@ -634,3 +634,34 @@ html, body {
 .end-card h2 { color: var(--c-gold); margin-bottom: 10px; }
 .end-card p { color: var(--c-text-muted); margin-bottom: 24px; }
 .end-card .btn { margin: 0 auto; }
+
+.pin-gate { align-items: center; justify-content: flex-start; }
+.pin-card {
+    width: min(420px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: clamp(24px, 5vw, 40px);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-bg-card);
+    box-shadow: var(--shadow-card);
+}
+.pin-icon { font-size: 2.5rem; text-align: center; }
+.pin-card h2 { color: var(--c-gold); text-align: center; }
+.pin-card > p { color: var(--c-text-muted); text-align: center; line-height: 1.5; }
+.pin-card label { color: var(--c-text-muted); font-size: 0.85rem; font-weight: 600; margin-top: 4px; }
+.pin-card input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    background: var(--c-bg-input);
+    color: var(--c-text);
+    font-size: 1.15rem;
+    letter-spacing: 0.2em;
+    text-align: center;
+}
+.pin-card input:focus { outline: none; border-color: var(--c-gold); }
+.pin-card .btn { justify-content: center; }
+.pin-card .pin-error { color: var(--c-danger); font-size: 0.88rem; }

@@ -1,6 +1,13 @@
 'use strict';
 
 const cfg = window.APP_CONFIG || {};
+const ADMIN_PIN_HASH = 'd8c6231cce1f32a3ab503c76e74f1c5273131fefe9b2062ce5f77363b98e62a2';
+const pinGate = document.getElementById('pin-gate');
+const pinForm = document.getElementById('pin-form');
+const pinInput = document.getElementById('pin-input');
+const pinError = document.getElementById('pin-error');
+const btnUnlock = document.getElementById('btn-unlock');
+const adminContent = document.getElementById('admin-content');
 const dropZone = document.getElementById('drop-zone');
 const fileInput = document.getElementById('file-input');
 const addProgress = document.getElementById('add-progress');
@@ -12,6 +19,31 @@ const btnReload = document.getElementById('btn-reload');
 const configWarning = document.getElementById('config-warning');
 const toastEl = document.getElementById('toast');
 let toastTimer;
+
+async function hashPin(pin) {
+    const bytes = new TextEncoder().encode(pin);
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function unlockAdmin() {
+    sessionStorage.setItem('disney_admin_unlocked', 'true');
+    pinGate.classList.add('hidden');
+    adminContent.classList.remove('hidden');
+    if (!isConfigured()) {
+        configWarning.textContent = 'Missing Cloudinary settings. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET, and CLOUDINARY_ALBUM_TAG to your .env file or Netlify environment variables, then rebuild.';
+        configWarning.classList.remove('hidden'); dropZone.classList.add('disabled'); photoCountLabel.textContent = 'Album not configured';
+    } else { refreshLibrary(); }
+}
+
+pinForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    pinError.classList.add('hidden'); btnUnlock.disabled = true;
+    const matches = await hashPin(pinInput.value) === ADMIN_PIN_HASH;
+    if (matches) unlockAdmin();
+    else { pinError.classList.remove('hidden'); pinInput.value = ''; pinInput.focus(); }
+    btnUnlock.disabled = false;
+});
 
 function isConfigured() { return Boolean(cfg.cloudName && cfg.uploadPreset && cfg.albumTag); }
 function cloudUrl(publicId, transforms = 'q_auto,f_auto') { return `https://res.cloudinary.com/${encodeURIComponent(cfg.cloudName)}/image/upload/${transforms}/${publicId}`; }
@@ -74,7 +106,4 @@ dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-ove
 dropZone.addEventListener('drop', event => { event.preventDefault(); dropZone.classList.remove('drag-over'); handleFiles(event.dataTransfer.files); });
 btnReload.addEventListener('click', refreshLibrary);
 
-if (!isConfigured()) {
-    configWarning.textContent = 'Missing Cloudinary settings. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET, and CLOUDINARY_ALBUM_TAG to your .env file or Netlify environment variables, then rebuild.';
-    configWarning.classList.remove('hidden'); dropZone.classList.add('disabled'); photoCountLabel.textContent = 'Album not configured';
-} else { refreshLibrary(); }
+if (sessionStorage.getItem('disney_admin_unlocked') === 'true') unlockAdmin();

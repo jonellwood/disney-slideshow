@@ -14,7 +14,18 @@
         <h1>Add Disney Photos</h1>
         <p class="subtitle">Upload magical memories for everyone to enjoy</p>
     </header>
-    <main class="upload-main">
+    <main id="pin-gate" class="upload-main pin-gate">
+        <form id="pin-form" class="pin-card" novalidate>
+            <div class="pin-icon">🔐</div>
+            <h2>Family access</h2>
+            <p>Enter the PIN to add photos to this album.</p>
+            <label for="pin-input">Admin PIN</label>
+            <input id="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" required autofocus />
+            <p id="pin-error" class="pin-error hidden" role="alert">That PIN isn’t right. Please try again.</p>
+            <button id="btn-unlock" type="submit" class="btn btn-primary">Unlock uploader</button>
+        </form>
+    </main>
+    <main id="admin-content" class="upload-main hidden">
         <div id="config-warning" class="config-error hidden"></div>
         <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Drop photos here or click to browse">
             <div class="drop-zone-inner">
