@@ -15,6 +15,8 @@ const btnPlay = document.getElementById('btn-play');
 const speedSelect = document.getElementById('speed-select');
 const transitionSelect = document.getElementById('transition-select');
 const toastEl = document.getElementById('toast');
+const endDialog = document.getElementById('end-dialog');
+const btnReplay = document.getElementById('btn-replay');
 
 let photos = [];
 let currentIndex = 0;
@@ -23,6 +25,7 @@ let autoTimer;
 let controlsTimer;
 let toastTimer;
 let animating = false;
+let pausedByVisibility = false;
 const preloadCache = {};
 
 function cloudUrl(publicId, transforms = 'q_auto,f_auto') {
@@ -62,6 +65,7 @@ function displayInitial(index) {
     img.id = 'ss-img'; img.className = 'ss-img'; img.alt = photo.name; img.src = photo.url;
     stage.appendChild(img);
     ssCounter.textContent = `${index + 1} / ${photos.length}`;
+    updateNavigation();
     preloadAdjacent(index);
 }
 
@@ -88,7 +92,7 @@ function transitionTo(newIndex) {
     setTimeout(() => {
         currentImg?.remove();
         newImg.id = 'ss-img'; newImg.className = 'ss-img'; currentIndex = newIndex;
-        animating = false; ssSpinner.classList.add('hidden'); preloadAdjacent(newIndex);
+        animating = false; ssSpinner.classList.add('hidden'); updateNavigation(); preloadAdjacent(newIndex);
     }, 650);
 }
 
@@ -107,8 +111,9 @@ function stopAuto() {
 
 function scheduleAuto() {
     stopAuto();
-    if (!isPlaying || photos.length < 2) return;
+    if (!isPlaying || photos.length < 2 || document.hidden) return;
     const interval = Number(speedSelect.value);
+    if (interval === 0) return;
     requestAnimationFrame(() => requestAnimationFrame(() => {
         ssProgressFill.style.transition = `width ${interval}ms linear`;
         ssProgressFill.style.width = '100%';
@@ -116,9 +121,32 @@ function scheduleAuto() {
     autoTimer = setTimeout(goNext, interval);
 }
 
-function goNext() { transitionTo((currentIndex + 1) % photos.length); if (isPlaying) scheduleAuto(); }
-function goPrev() { transitionTo((currentIndex - 1 + photos.length) % photos.length); if (isPlaying) scheduleAuto(); }
-function togglePlay() { isPlaying = !isPlaying; btnPlay.textContent = isPlaying ? '⏸' : '▶'; isPlaying ? scheduleAuto() : stopAuto(); }
+function updateNavigation() { btnPrev.disabled = currentIndex === 0; }
+function showEnd() { isPlaying = false; btnPlay.textContent = '▶'; stopAuto(); endDialog.classList.remove('hidden'); btnReplay.focus(); }
+function goNext() {
+    if (animating) return;
+    if (currentIndex >= photos.length - 1) return showEnd();
+    transitionTo(currentIndex + 1);
+    if (isPlaying) scheduleAuto();
+}
+function goPrev() {
+    if (animating || currentIndex === 0) return;
+    endDialog.classList.add('hidden');
+    transitionTo(currentIndex - 1);
+    if (isPlaying) scheduleAuto();
+}
+function togglePlay() {
+    if (Number(speedSelect.value) === 0) return;
+    isPlaying = !isPlaying; btnPlay.textContent = isPlaying ? '⏸' : '▶';
+    isPlaying ? scheduleAuto() : stopAuto();
+}
+function applySpeed() {
+    const manual = Number(speedSelect.value) === 0;
+    btnPlay.disabled = manual;
+    btnPlay.title = manual ? 'Choose a timed speed to enable autoplay' : '';
+    if (manual) { isPlaying = false; btnPlay.textContent = '▶'; stopAuto(); }
+    else { isPlaying = true; btnPlay.textContent = '⏸'; scheduleAuto(); }
+}
 function showControls() { slideshowScreen.classList.add('controls-visible'); clearTimeout(controlsTimer); controlsTimer = setTimeout(() => slideshowScreen.classList.remove('controls-visible'), 3000); }
 
 async function init() {
@@ -135,12 +163,25 @@ btnRetry.addEventListener('click', init);
 btnPrev.addEventListener('click', () => { goPrev(); showControls(); });
 btnNext.addEventListener('click', () => { goNext(); showControls(); });
 btnPlay.addEventListener('click', () => { togglePlay(); showControls(); });
-speedSelect.addEventListener('change', () => { if (isPlaying) scheduleAuto(); });
+speedSelect.addEventListener('change', applySpeed);
+btnReplay.addEventListener('click', () => {
+    endDialog.classList.add('hidden'); currentIndex = 0; displayInitial(0);
+    isPlaying = Number(speedSelect.value) !== 0; btnPlay.textContent = isPlaying ? '⏸' : '▶';
+    if (isPlaying) scheduleAuto();
+});
 btnFullscreen.addEventListener('click', async () => {
     try { document.fullscreenElement ? await document.exitFullscreen() : await slideshowScreen.requestFullscreen(); }
     catch (_) { showToast('Fullscreen is not available'); }
 });
 document.addEventListener('fullscreenchange', () => { btnFullscreen.textContent = document.fullscreenElement ? '✕' : '⛶'; });
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && isPlaying) {
+        pausedByVisibility = true; isPlaying = false; btnPlay.textContent = '▶'; stopAuto();
+    } else if (!document.hidden && pausedByVisibility) {
+        pausedByVisibility = false;
+        showToast('Playback paused while you were away. Press play to continue.');
+    }
+});
 document.addEventListener('keydown', event => {
     if (!slideshowScreen.classList.contains('active')) return;
     showControls();

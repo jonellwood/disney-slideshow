@@ -30,8 +30,8 @@
             <button id="btn-play" class="ss-play-btn" aria-label="Play or pause">⏸</button>
             <label class="ss-speed-label" for="speed-select">Speed</label>
             <select id="speed-select" class="ss-speed-select" aria-label="Slide interval">
-                <option value="2000">2 s</option><option value="4000" selected>4 s</option>
-                <option value="6000">6 s</option><option value="10000">10 s</option>
+                <option value="0">Manual</option><option value="2000">2 s</option><option value="4000">4 s</option>
+                <option value="6000" selected>6 s</option><option value="10000">10 s</option>
             </select>
             <label class="ss-transition-label" for="transition-select">Effect</label>
             <select id="transition-select" class="ss-speed-select" aria-label="Transition effect">
@@ -41,6 +41,14 @@
         <button id="btn-next" class="ss-nav-btn" aria-label="Next photo">&#8250;</button>
     </div>
     <div class="ss-progress-track"><div id="ss-progress-fill" class="ss-progress-fill"></div></div>
+    <div id="end-dialog" class="end-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="end-card">
+            <div class="end-icon">✨</div>
+            <h2 id="end-title">That’s the end!</h2>
+            <p>You’ve seen all of our Disney memories.</p>
+            <button id="btn-replay" class="btn btn-primary">↻ View again</button>
+        </div>
+    </div>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="/config.js"></script>
